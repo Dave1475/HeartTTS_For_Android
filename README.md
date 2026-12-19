@@ -4,7 +4,7 @@ An offline, on-device text-to-speech engine for Android. It runs a quantized ONN
 
 - **Fully offline:** no network or API key needed for synthesis.
 - **System TTS engine:** select it in Android's text-to-speech settings and every app that uses Android TTS can speak with it.
-- **Word highlighting:** reports word boundaries (from the model's predicted durations) so readers can highlight text as it is spoken.
+- **Word timing:** the system engine reports word ranges through Android's standard `rangeStart` callback (derived from the model's predicted durations). Whether text is actually highlighted depends on the app using the engine.
 - **Local HTTP server (optional):** `POST /v1/audio/speech` on `127.0.0.1:5000`, compatible with OpenAI-style TTS clients (WAV output).
 - **Hardware acceleration:** tries NNAPI first and falls back to CPU automatically.
 - **Built-in thread benchmark** to pick the fastest CPU thread count for your device.
@@ -83,7 +83,7 @@ Tap **Start server** in the app. This starts a foreground service listening on `
 |---|---|---|
 | `POST` | `/v1/audio/speech` | Synthesize speech, returns `audio/wav` |
 | `GET` | `/v1/models` | Lists the `heart-tts` model |
-| `GET` | `/health` | Status, sample rate, boundary support |
+| `GET` | `/health` | Status, sample rate, and whether the model provides durations |
 
 CORS headers are included, so browser-based tools can call the server.
 
@@ -103,14 +103,18 @@ curl http://127.0.0.1:5000/v1/audio/speech \
 | `input` (or `text`) | required | Text to speak |
 | `response_format` | `wav` | Only `wav` is supported |
 | `speed` | `1.0` | 0.5–3.0. If omitted, `length_scale` is used instead as `1 / length_scale` (default `length_scale` is 0.8) |
-| `return_word_boundaries` (or `boundaries`) | `false` | Appends word timing data, see below |
+| `return_word_boundaries` (or `boundaries`) | `false` | Optional, **non-standard**: appends a custom data trailer to the WAV, see below. Leave off unless your client parses it |
 | `model`, `voice` | ignored | Accepted for OpenAI-client compatibility; there is one model and one voice |
 
 Parameters can also be passed in the query string; the JSON body takes precedence. Request bodies are limited to 1 MB, and synthesis requests are processed one at a time.
 
-### Word boundaries
+### Word boundaries (custom, non-standard)
 
-With boundaries off (the default), the response is a plain WAV file that any OpenAI-compatible client can play. With `"return_word_boundaries": true`, the response body is:
+Word timing over HTTP is a **custom extension, not an established format**. Nothing in the OpenAI API or in standard audio tooling understands it. It is off by default, and it only helps if the client you use was written to decode it. Standard OpenAI-compatible clients and audio players should leave it off.
+
+With boundaries off (the default), the response is a plain WAV file.
+
+With `"return_word_boundaries": true`, the response is no longer a plain WAV file: the WAV is followed by extra bytes laid out like this:
 
 ```
 <WAV bytes>
@@ -120,7 +124,7 @@ WORD BOUNDARY DATA WITH INDEX\n
 SIZE
 ```
 
-To parse it, read the last 4 bytes (`SIZE`), read the 4 bytes before that as the WAV length, then split the rest into the WAV section and the boundary text.
+A client has to do the decoding itself: read the last 4 bytes (`SIZE`) to detect the trailer, read the 4 bytes before that as the WAV length, then split the rest into the WAV section and the boundary text. A player that doesn't know about the trailer may ignore the extra bytes, or may fail or misbehave, so don't rely on either. Word starts are approximate, estimated from the model's per-token durations.
 
 ### Errors
 
