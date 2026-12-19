@@ -61,8 +61,6 @@ cd HeartTTS_For_Android
 
 Open the project in Android Studio and run it on a device, or install the APK from `app/build/outputs/apk/debug/`.
 
-*TODO: add minimum Android version and where to get the model/assets.*
-
 ### Enable as your TTS engine
 
 1. Open the app and tap **Open TTS settings** (or go to Settings → System → Languages & input → Text-to-speech output).
